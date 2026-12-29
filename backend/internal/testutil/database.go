@@ -1,0 +1,33 @@
+// Package testutil supplies isolated, real SQLite databases for integration tests.
+package testutil
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/CBYeuler/automation-backend/backend/models"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+func Database(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "machines.db")), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := sqlDB.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := db.AutoMigrate(&models.Machine{}); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}

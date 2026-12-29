@@ -10,12 +10,18 @@ import (
 
 // MachineSimulator defines the structure to hold dependencies
 type MachineSimulator struct {
-	Repo repository.MachineRepository
+	Repo      repository.MachineRepository
+	nextCycle func() <-chan time.Time
+	hasError  func() bool
 }
 
 // NewMachineSimulator creates a new instance
 func NewMachineSimulator(repo repository.MachineRepository) *MachineSimulator {
-	return &MachineSimulator{Repo: repo}
+	return &MachineSimulator{
+		Repo:      repo,
+		nextCycle: func() <-chan time.Time { return time.After(time.Duration(rand.Intn(4)+1) * time.Second) },
+		hasError:  func() bool { return rand.Intn(100) < 2 },
+	}
 }
 
 // StartGlobalSimulation continuously checks for machines and starts/manages simulation goroutines.
@@ -75,7 +81,7 @@ func (s *MachineSimulator) runMachineSimulation(machineID uint, stopCh <-chan st
 			s.updateMachineStatus(machineID, "Idle") // Set to Idle/Offline upon stopping
 			return
 
-		case <-time.After(time.Duration(rand.Intn(4)+1) * time.Second): // Simulate work taking 1-5 seconds
+		case <-s.nextCycle():
 			// Simulation Step
 			// machine is a *models.Machine (pointer) because s.Repo.FindByID returns a pointer
 			machine, err := s.Repo.FindByID(machineID)
@@ -89,14 +95,14 @@ func (s *MachineSimulator) runMachineSimulation(machineID uint, stopCh <-chan st
 			machine.LastSimulated = time.Now()
 
 			// Introduce a small chance of error (2%)
-			if rand.Intn(100) < 2 {
-				s.updateMachineStatus(machineID, "Error")
+			if s.hasError() {
+				machine.Status = "Error"
 				log.Printf("Machine %d (%s) has ERROR state!", machineID, machine.Name)
 				// Don't return, let the next loop check the status again (e.g., for recovery command)
 			} else {
 				// Return to Running/Idle if it was in error, or keep Running
 				if machine.Status == "Error" {
-					s.updateMachineStatus(machineID, "Running")
+					machine.Status = "Running"
 				}
 			}
 

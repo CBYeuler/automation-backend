@@ -40,43 +40,196 @@ The primary problem it solves is the need for a reliable, scalable, and concurre
 
 Go was selected specifically for its superior **concurrency model** using goroutines. This is vital for a backend that must handle many simultaneous incoming requests, efficiently manage long-running background tasks, and maintain high throughput without heavy system resource consumption. Gin provides a fast API framework, and Gorm handles reliable, structured database interaction and state persistence.
 
-### Why Python for the simulator?
+### Why Python for the CLI?
 
-Python is used for the actual simulation logic because it boasts a mature and extensive ecosystem of scientific, data analysis, and specialized simulation libraries. It is the ideal language for rapid development of complex algorithms, while Go remains the high-performance *orchestrator* that calls the Python components.
+The simulation engine runs in Go alongside the API. Python provides command-line tools for inspecting simulation statistics and resetting machine errors through the shared SQLite database.
 
-##  Installation
+## Installation
 
 ### Prerequisites
 
-* Go (version 1.21 or later)
-* Python (version 3.8 or later)
-* A running database instance (PostgreSQL/SQLite).
+- Go 1.23 or later (see `backend/go.mod`).
+- Python 3.10 or later for the documented test setup.
+- A C compiler (GCC or Clang) with CGO enabled for Go's SQLite driver.
 
-### Getting Started
+SQLite uses `data/automation.db`; no separate database server is required.
 
-1.  **Clone the repository:**
-    ```bash
-    git clone [https://github.com/CBYeuler/automation-backend.git](https://github.com/CBYeuler/automation-backend.git)
-    cd automation-backend
-    ```
-2.  **Install Go dependencies:**
-    ```bash
-    go mod download
-    ```
-3.  **Install Python dependencies (for simulator):**
-    ```bash
-    pip install -r simulator/requirements.txt
-    ```
+### Set up the project
 
-##  Usage with Makefile
+```bash
+git clone https://github.com/CBYeuler/automation-backend.git
+cd automation-backend
+python -m venv .venv
+```
 
-The project uses a `Makefile` to simplify common development tasks:
+Activate the environment in PowerShell with `.\.venv\Scripts\Activate.ps1`,
+or in Bash with `source .venv/bin/activate`. Then install dependencies:
+
+```bash
+python -m pip install -r requirements-test.txt
+cd backend
+go mod download
+```
+
+On Windows, ensure your C compiler is on PATH and run
+`$env:CGO_ENABLED = "1"` in PowerShell. On Bash, use `export CGO_ENABLED=1`.
+
+## User manual
+
+### Start the API and simulator
+
+Run from the `backend` directory so the server finds `../data/automation.db`:
+
+```bash
+go run .
+```
+
+Startup creates or migrates the machine table and starts both the API on
+`http://localhost:8080` and the simulation monitor. Keep this terminal open;
+press Ctrl+C to stop the server. Stored machines remain in SQLite between runs.
+Start the server once before using the Python CLI so the database schema exists.
+
+### Create and manage machines
+
+The following examples use PowerShell in a second terminal. Set the API address
+and verify the health endpoint:
+
+```powershell
+$base = "http://localhost:8080"
+Invoke-RestMethod "$base/health"
+```
+
+The health response contains `status: OK`. Create a machine ready to simulate:
+
+```powershell
+$body = @{
+    name = "Assembly Unit 1"
+    status = "Idle"
+    config_json = '{"cycles":100}'
+} | ConvertTo-Json
+$machine = Invoke-RestMethod -Method Post -Uri "$base/api/v1/machines" -ContentType "application/json" -Body $body
+$id = $machine.ID
+$machine
+```
+
+Use a unique, nonempty name. `config_json` is a string containing JSON.
+The response includes the generated `ID`; use it for subsequent commands.
+Omitting `status` defaults to `Offline`. Machines created as `Idle` or `Running`
+are picked up by the monitor within about five seconds. Each simulation cycle
+increments `simulated_runs` and updates `last_simulated`; cycles take one to
+four seconds and have a 2% chance of setting `Error`. A later successful cycle
+can recover the status to `Running`.
+
+List all machines or inspect one:
+
+```powershell
+Invoke-RestMethod "$base/api/v1/machines"
+Invoke-RestMethod "$base/api/v1/machines/$id"
+```
+
+Update a machine by supplying its name, status, and configuration together:
+
+```powershell
+$body = @{
+    name = "Assembly Unit 1"
+    status = "Running"
+    config_json = '{"cycles":200}'
+} | ConvertTo-Json
+Invoke-RestMethod -Method Put -Uri "$base/api/v1/machines/$id" -ContentType "application/json" -Body $body
+```
+
+Updates preserve simulation counters and timestamps. The current simulator
+stores configuration but does not use `cycles` to limit its work.
+
+### Inspect statistics and reset errors with Python
+
+From the repository root, with your Python environment active:
+
+```bash
+python scripts/main.py --help
+python scripts/main.py stats --id 1
+python scripts/main.py reset-error --id 1
+```
+
+Replace `1` with the machine ID returned by the API. The CLI reads the same
+`data/automation.db` directly, so the server does not need to remain running
+for these commands after the schema has been created.
+
+`stats` prints the name, status, total runs, last run time, and configuration.
+`reset-error` changes an `Error` machine to `Idle` and commits the change. For
+example, a machine named `Assembly Unit 1` with ID 1 produces:
+
+```text
+Success: Machine 1 'Assembly Unit 1' status reset to 'Idle'.
+```
+
+For other statuses, the command reports that no reset is needed. Both commands
+print `Error: Machine with ID 99 not found.` when ID 99 does not exist.
+
+### Delete a machine
+
+In the PowerShell terminal where `$base` and `$id` were set:
+
+```powershell
+Invoke-RestMethod -Method Delete -Uri "$base/api/v1/machines/$id"
+```
+
+Successful deletion returns HTTP 204 with no body. The machine disappears from
+API queries, and its simulation exits when it next checks the deleted record.
+
+### HTTP endpoint reference
+
+| Method | Path | Purpose | Success |
+| :--- | :--- | :--- | :--- |
+| GET | `/health` | Check server health | 200 |
+| POST | `/api/v1/machines` | Create a machine | 201 |
+| GET | `/api/v1/machines` | List machines | 200 |
+| GET | `/api/v1/machines/:id` | Read a machine | 200 |
+| PUT | `/api/v1/machines/:id` | Update name, status, and configuration | 200 |
+| DELETE | `/api/v1/machines/:id` | Delete a machine | 204 |
+
+Malformed JSON, missing required names, and invalid numeric IDs return 400.
+Reading a missing machine returns 404. The current handlers return 500 for a
+duplicate name, database failures during create/list/update/delete, or an
+update to a missing machine. Error responses contain an `error` message.
+
+## Tests
+
+Run the Go unit and integration tests from `backend`:
+
+```bash
+cd backend
+go test ./...
+```
+
+SQLite's Go driver requires CGO and a C compiler (GCC or Clang). On Windows,
+ensure the compiler is on PATH and set `CGO_ENABLED=1` before running Go tests.
+
+Run Python tests from the repository root:
+
+```bash
+python -m pip install -r requirements-test.txt
+python -m pytest -q
+```
+
+Pytest also runs the doctest examples documenting CLI output in
+`scripts/cli/test_cli_integration.py`. Integration tests use temporary SQLite
+files and never modify `data/automation.db`.
+
+Coverage includes service-to-database CRUD and validation, HTTP handlers with
+both fake dependencies and a real service/repository/database stack, simulation
+cycles with unit fakes and SQLite, and CLI reads and persisted error resets.
+Simulator tests control cycle timing and error decisions so they run without
+random sleeps. Existing repository integration tests are retained unchanged.
+
+## Makefile commands
+
+Run these commands from `backend` if Make is installed:
 
 | Command | Description |
 | :---: | :---: |
-| `make run` | Builds the Go binary and starts the server. |
+| `make run` | Starts the Go API and simulation monitor. |
 | `make test` | Runs all Go unit and integration tests. |
-| `make seed` | Executes the database seed script to populate initial data. |
 
 To run the application:
 ```bash
