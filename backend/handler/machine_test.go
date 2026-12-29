@@ -3,6 +3,7 @@ package handler_test
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/CBYeuler/automation-backend/backend/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
@@ -117,4 +119,49 @@ func TestGetMachineByIDHandler(t *testing.T) {
 	})
 }
 
-// Further tests for GET (All), PUT, and DELETE handlers would follow this pattern.
+func TestRemainingMachineHandlers(t *testing.T) {
+	r, _ := setupRouter()
+	w := request(t, r, "GET", "/api/v1/machines", "", 200)
+	var machines []models.Machine
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &machines))
+	require.Len(t, machines, 1)
+	require.Equal(t, "TestMachine", machines[0].Name)
+	w = request(t, r, "PUT", "/api/v1/machines/1", `{"name":"Updated","status":"Running"}`, 200)
+	var machine models.Machine
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &machine))
+	require.Equal(t, uint(1), machine.ID)
+	require.Equal(t, "Updated", machine.Name)
+	require.Equal(t, "Running", machine.Status)
+	w = request(t, r, "DELETE", "/api/v1/machines/1", "", 204)
+	require.Empty(t, w.Body.String())
+	request(t, r, "PUT", "/api/v1/machines/bad", `{}`, 400)
+	request(t, r, "PUT", "/api/v1/machines/1", `{`, 400)
+	request(t, r, "DELETE", "/api/v1/machines/bad", "", 400)
+}
+
+type failingRepository struct{ MockMachineRepository }
+
+func (*failingRepository) Create(*models.Machine) error { return errors.New("database unavailable") }
+func (*failingRepository) FindAll() ([]models.Machine, error) {
+	return nil, errors.New("database unavailable")
+}
+func (*failingRepository) Update(*models.Machine) error { return errors.New("database unavailable") }
+func (*failingRepository) Delete(uint) error            { return errors.New("database unavailable") }
+
+func TestMachineHandlerRepositoryFailures(t *testing.T) {
+	r, h := setupRouter()
+	h.Service = service.NewMachineService(&failingRepository{})
+	for _, tc := range []struct{ method, path, body, message string }{
+		{"POST", "/api/v1/machines", `{"name":"Press"}`, "Failed to create machine"},
+		{"GET", "/api/v1/machines", "", "Failed to retrieve machines"},
+		{"PUT", "/api/v1/machines/1", `{"name":"Press"}`, "Failed to update machine or machine not found"},
+		{"DELETE", "/api/v1/machines/1", "", "Failed to delete machine"},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			w := request(t, r, tc.method, tc.path, tc.body, 500)
+			var body map[string]string
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+			require.Equal(t, tc.message, body["error"])
+		})
+	}
+}
