@@ -1,4 +1,10 @@
+
 # automation-backend
+
+<img width="1907" height="923" alt="Screenshot from 2026-12-30 15-53-22" src="https://github.com/user-attachments/assets/cafe7cfc-4508-4ae4-966d-2bb118022ea7" />
+
+<img width="1907" height="923" alt="Screenshot from 2026-12-30 15-53-36" src="https://github.com/user-attachments/assets/2159b946-cbe1-4b5b-a8ed-978c10b784d9" />
+
 
 [![CI](https://github.com/CBYeuler/automation-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/CBYeuler/automation-backend/actions/workflows/ci.yml)
 
@@ -121,6 +127,12 @@ Enter the configuration as a single line of JSON text, for example
 the simulator's current status alone.
 
 #### Terminal themes
+
+<img width="1907" height="923" alt="Screenshot from 2026-12-30 15-53-36" src="https://github.com/user-attachments/assets/9af4edab-e7a0-4652-a52b-390aa81b7fb1" />
+<img width="1907" height="923" alt="Screenshot from 2026-12-30 15-54-18" src="https://github.com/user-attachments/assets/36ed5dd4-ada6-47e9-80cc-e94ade5b11df" />
+<img width="1907" height="923" alt="Screenshot from 2026-12-30 15-54-08" src="https://github.com/user-attachments/assets/7d381933-24ff-44a4-9bd1-23b6ee674634" />
+
+
 
 Press **F5** on any screen or click **F5 THEME** in the top-right corner.
 An asterisk marks the active theme. Click a theme to apply it, or use ↑ / ↓
