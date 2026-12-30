@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Shutdown, testing and local data
+
+- SIGINT and SIGTERM stop the simulation monitor and its workers, drain HTTP
+  requests for up to 10 seconds and close SQLite.
+- GitHub Actions runs Go vet, race detection and Python tests on pushes and
+  pull requests. Both jobs publish coverage reports.
+- Stopped tracking the local SQLite database. Back up databases from older
+  checkouts before updating or switching branches.
+
 ### Database migrations
 
 - Replaced GORM AutoMigrate with versioned SQLite migrations through golang-migrate.

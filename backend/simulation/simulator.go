@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"math/rand"
+	"sync"
 	"time"
 
 	"github.com/CBYeuler/automation-backend/backend/models"
@@ -31,40 +32,55 @@ type SimulationRepository interface {
 	RecordCycle(context.Context, uint, models.MachineStatus, models.MachineStatus) (bool, error)
 }
 
-func (s *MachineSimulator) StartGlobalSimulation(ctx context.Context) {
+// StartGlobalSimulation closes the returned channel once all workers have exited.
+func (s *MachineSimulator) StartGlobalSimulation(ctx context.Context) <-chan struct{} {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
-		running := make(map[uint]bool)
-		finished := make(chan uint)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case id := <-finished:
-				delete(running, id)
-			case <-ticker.C:
-				machines, err := s.Repo.FindAll(ctx)
-				if err != nil {
-					log.Printf("Error fetching machines: %v", err)
+		s.monitor(ctx, ticker.C)
+	}()
+	return done
+}
+
+func (s *MachineSimulator) monitor(ctx context.Context, ticks <-chan time.Time) {
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	running := make(map[uint]bool)
+	finished := make(chan uint)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case id := <-finished:
+			delete(running, id)
+		case <-ticks:
+			machines, err := s.Repo.FindAll(ctx)
+			if err != nil {
+				log.Printf("Error fetching machines: %v", err)
+				continue
+			}
+			for _, m := range machines {
+				if ctx.Err() != nil {
+					return
+				}
+				if running[m.ID] || (m.Status != models.StatusIdle && m.Status != models.StatusRunning) {
 					continue
 				}
-				for _, m := range machines {
-					if running[m.ID] || (m.Status != models.StatusIdle && m.Status != models.StatusRunning) {
-						continue
+				running[m.ID] = true
+				workers.Add(1)
+				go func() {
+					defer workers.Done()
+					s.runMachineSimulation(ctx, m.ID, m.Status)
+					select {
+					case finished <- m.ID:
+					case <-ctx.Done():
 					}
-					running[m.ID] = true
-					go func() {
-						s.runMachineSimulation(ctx, m.ID, m.Status)
-						select {
-						case finished <- m.ID:
-						case <-ctx.Done():
-						}
-					}()
-				}
+				}()
 			}
 		}
-	}()
+	}
 }
 
 func (s *MachineSimulator) runMachineSimulation(ctx context.Context, id uint, status models.MachineStatus) {
