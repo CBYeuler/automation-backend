@@ -2,36 +2,17 @@ package repository_test
 
 import (
 	"context"
-	"log"
 	"testing"
 
+	"github.com/CBYeuler/automation-backend/backend/internal/testutil"
 	"github.com/CBYeuler/automation-backend/backend/models"
 	"github.com/CBYeuler/automation-backend/backend/repository"
 	"github.com/stretchr/testify/assert"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
-
-// setupTestDB initializes an in-memory SQLite database for testing
-func setupTestDB(t *testing.T) *gorm.DB {
-	// Use an in-memory database connection
-	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
-	if err != nil {
-		log.Fatalf("Failed to open in-memory DB: %v", err)
-	}
-
-	// Migrate the schema (create the table)
-	err = db.AutoMigrate(&models.Machine{})
-	if err != nil {
-		log.Fatalf("Failed to migrate schema: %v", err)
-	}
-
-	return db
-}
 
 func TestMachineRepositoryCRUD(t *testing.T) {
 	// Setup the test environment
-	db := setupTestDB(t)
+	db := testutil.Database(t)
 	repo := repository.NewMachineRepository(db)
 
 	// --- 1. Test Create ---
