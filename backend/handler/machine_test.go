@@ -2,6 +2,7 @@ package handler_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -20,23 +21,25 @@ import (
 // MockMachineRepository is a simple mock for testing the handler/service interaction
 type MockMachineRepository struct{}
 
-func (m *MockMachineRepository) Create(machine *models.Machine) error {
+func (m *MockMachineRepository) Create(ctx context.Context, machine *models.Machine) error {
 	machine.ID = 1
 	return nil
 }
-func (m *MockMachineRepository) FindAll() ([]models.Machine, error) {
+func (m *MockMachineRepository) FindAll(ctx context.Context) ([]models.Machine, error) {
 	return []models.Machine{
 		{Model: models.Model{ID: 1}, Name: "TestMachine", Status: "Idle"},
 	}, nil
 }
-func (m *MockMachineRepository) FindByID(id uint) (*models.Machine, error) {
+func (m *MockMachineRepository) FindByID(ctx context.Context, id uint) (*models.Machine, error) {
 	if id == 99 {
 		return nil, gorm.ErrRecordNotFound // Use gorm error for not found check
 	}
 	return &models.Machine{Model: models.Model{ID: id}, Name: "TestMachine", Status: "Idle"}, nil
 }
-func (m *MockMachineRepository) Update(machine *models.Machine) error { return nil }
-func (m *MockMachineRepository) Delete(id uint) error                 { return nil }
+func (m *MockMachineRepository) Update(ctx context.Context, machine *models.Machine) error {
+	return nil
+}
+func (m *MockMachineRepository) Delete(ctx context.Context, id uint) error { return nil }
 
 // setupRouter creates a test router with the handler initialized
 func setupRouter() (*gin.Engine, *handler.MachineHandler) {
@@ -131,7 +134,7 @@ func TestRemainingMachineHandlers(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &machine))
 	require.Equal(t, uint(1), machine.ID)
 	require.Equal(t, "Updated", machine.Name)
-	require.Equal(t, "Running", machine.Status)
+	require.Equal(t, models.StatusRunning, machine.Status)
 	w = request(t, r, "DELETE", "/api/v1/machines/1", "", 204)
 	require.Empty(t, w.Body.String())
 	request(t, r, "PUT", "/api/v1/machines/bad", `{}`, 400)
@@ -141,12 +144,18 @@ func TestRemainingMachineHandlers(t *testing.T) {
 
 type failingRepository struct{ MockMachineRepository }
 
-func (*failingRepository) Create(*models.Machine) error { return errors.New("database unavailable") }
-func (*failingRepository) FindAll() ([]models.Machine, error) {
+func (*failingRepository) Create(context.Context, *models.Machine) error {
+	return errors.New("database unavailable")
+}
+func (*failingRepository) FindAll(ctx context.Context) ([]models.Machine, error) {
 	return nil, errors.New("database unavailable")
 }
-func (*failingRepository) Update(*models.Machine) error { return errors.New("database unavailable") }
-func (*failingRepository) Delete(uint) error            { return errors.New("database unavailable") }
+func (*failingRepository) Update(context.Context, *models.Machine) error {
+	return errors.New("database unavailable")
+}
+func (*failingRepository) Delete(context.Context, uint) error {
+	return errors.New("database unavailable")
+}
 
 func TestMachineHandlerRepositoryFailures(t *testing.T) {
 	r, h := setupRouter()

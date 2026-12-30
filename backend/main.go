@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 
 	"github.com/CBYeuler/automation-backend/backend/database"
@@ -22,7 +23,9 @@ func main() {
 	machineHandler := handler.NewMachineHandler(machineService)
 
 	machineSimulator := simulation.NewMachineSimulator(machineRepo)
-	machineSimulator.StartGlobalSimulation()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	machineSimulator.StartGlobalSimulation(ctx)
 
 	router := gin.Default()
 

@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ import (
 type MockMachineRepository struct{}
 
 // Create implements the mock Create method
-func (m *MockMachineRepository) Create(machine *models.Machine) error {
+func (m *MockMachineRepository) Create(ctx context.Context, machine *models.Machine) error {
 	if machine.Name == "ErrorMachine" {
 		return errors.New("mock DB error: duplicate name")
 	}
@@ -26,7 +27,7 @@ func (m *MockMachineRepository) Create(machine *models.Machine) error {
 
 // FindAll implements the mock FindAll method
 // FindAll implements the mock FindAll method
-func (m *MockMachineRepository) FindAll() ([]models.Machine, error) {
+func (m *MockMachineRepository) FindAll(ctx context.Context) ([]models.Machine, error) {
 	return []models.Machine{
 		{
 			// Corrected: Fully qualify the nested struct: models.Model{...}
@@ -40,7 +41,7 @@ func (m *MockMachineRepository) FindAll() ([]models.Machine, error) {
 }
 
 // FindByID implements the mock FindByID method
-func (m *MockMachineRepository) FindByID(id uint) (*models.Machine, error) {
+func (m *MockMachineRepository) FindByID(ctx context.Context, id uint) (*models.Machine, error) {
 	if id == 99 {
 		return nil, errors.New("record not found")
 	}
@@ -53,7 +54,7 @@ func (m *MockMachineRepository) FindByID(id uint) (*models.Machine, error) {
 }
 
 // Update implements the mock Update method
-func (m *MockMachineRepository) Update(machine *models.Machine) error {
+func (m *MockMachineRepository) Update(ctx context.Context, machine *models.Machine) error {
 	if machine.ID == 0 {
 		return errors.New("mock DB error: update failed (no ID)")
 	}
@@ -61,7 +62,7 @@ func (m *MockMachineRepository) Update(machine *models.Machine) error {
 }
 
 // Delete implements the mock Delete method
-func (m *MockMachineRepository) Delete(id uint) error {
+func (m *MockMachineRepository) Delete(ctx context.Context, id uint) error {
 	if id == 0 {
 		return errors.New("mock DB error: delete failed")
 	}
@@ -76,7 +77,7 @@ func TestCreateMachineSuccess(t *testing.T) {
 
 	// Test Case: Valid machine creation
 	machine := models.Machine{Name: "NewMachine", Status: "Offline"}
-	createdMachine, err := machineService.CreateMachine(machine)
+	createdMachine, err := machineService.CreateMachine(context.Background(), machine)
 
 	assert.Nil(t, err, "Error should be nil for successful creation")
 	assert.Equal(t, uint(1), createdMachine.ID, "Machine ID should be set by the mock repository")
@@ -88,7 +89,7 @@ func TestCreateMachineValidationFailure(t *testing.T) {
 
 	// Test Case: Empty name (Business logic validation)
 	machine := models.Machine{Name: "", Status: "Offline"}
-	_, err := machineService.CreateMachine(machine)
+	_, err := machineService.CreateMachine(context.Background(), machine)
 
 	assert.NotNil(t, err, "Error should not be nil for validation failure")
 	assert.Equal(t, "machine name cannot be empty", err.Error(), "Should return validation error message")
@@ -98,7 +99,7 @@ func TestGetAllMachines(t *testing.T) {
 	mockRepo := &MockMachineRepository{}
 	machineService := service.NewMachineService(mockRepo)
 
-	machines, err := machineService.GetAllMachines()
+	machines, err := machineService.GetAllMachines(context.Background())
 
 	assert.Nil(t, err, "Error should be nil")
 	assert.Len(t, machines, 1, "Should return one mock machine")
@@ -109,7 +110,7 @@ func TestGetMachineByIDSuccess(t *testing.T) {
 	mockRepo := &MockMachineRepository{}
 	machineService := service.NewMachineService(mockRepo)
 
-	machine, err := machineService.GetMachineByID(10)
+	machine, err := machineService.GetMachineByID(context.Background(), 10)
 
 	assert.Nil(t, err, "Error should be nil")
 	assert.Equal(t, uint(10), machine.ID, "Should return the correct mock ID")
@@ -119,7 +120,7 @@ func TestGetMachineByIDNotFound(t *testing.T) {
 	mockRepo := &MockMachineRepository{}
 	machineService := service.NewMachineService(mockRepo)
 
-	_, err := machineService.GetMachineByID(99)
+	_, err := machineService.GetMachineByID(context.Background(), 99)
 
 	assert.NotNil(t, err, "Error should be returned for non-existent ID")
 }
@@ -131,7 +132,7 @@ func TestUpdateMachineSuccess(t *testing.T) {
 	// Set the ID to a known existing mock ID (10)
 	updatedMachine := models.Machine{Model: models.Model{ID: 10}, Name: "UpdatedName", Status: "Running"}
 
-	result, err := machineService.UpdateMachine(10, updatedMachine)
+	result, err := machineService.UpdateMachine(context.Background(), 10, updatedMachine)
 
 	assert.Nil(t, err, "Error should be nil for successful update")
 	assert.Equal(t, uint(10), result.ID, "ID should match the path ID")
@@ -142,7 +143,7 @@ func TestDeleteMachineSuccess(t *testing.T) {
 	mockRepo := &MockMachineRepository{}
 	machineService := service.NewMachineService(mockRepo)
 
-	err := machineService.DeleteMachine(1)
+	err := machineService.DeleteMachine(context.Background(), 1)
 
 	assert.Nil(t, err, "Error should be nil for successful delete")
 }

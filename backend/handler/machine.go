@@ -3,15 +3,14 @@ package handler
 import (
 	"errors"
 	"log"
-	"time"
-
-	"gorm.io/gorm"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/CBYeuler/automation-backend/backend/models"
 	"github.com/CBYeuler/automation-backend/backend/service"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // MachineHandler contains the service interface for dependency injection
@@ -32,7 +31,7 @@ func (h *MachineHandler) CreateMachine(c *gin.Context) {
 		return
 	}
 
-	createdMachine, err := h.Service.CreateMachine(machine.model())
+	createdMachine, err := h.Service.CreateMachine(c.Request.Context(), machine.model())
 	if err != nil {
 		machineError(c, err, "Failed to create machine")
 		return
@@ -43,7 +42,7 @@ func (h *MachineHandler) CreateMachine(c *gin.Context) {
 
 // GetMachines handles GET /api/v1/machines
 func (h *MachineHandler) GetMachines(c *gin.Context) {
-	machines, err := h.Service.GetAllMachines()
+	machines, err := h.Service.GetAllMachines(c.Request.Context())
 	if err != nil {
 		machineError(c, err, "Failed to retrieve machines")
 		return
@@ -63,7 +62,7 @@ func (h *MachineHandler) GetMachineByID(c *gin.Context) {
 		return
 	}
 
-	machine, err := h.Service.GetMachineByID(uint(id))
+	machine, err := h.Service.GetMachineByID(c.Request.Context(), uint(id))
 	if err != nil {
 		machineError(c, err, "Failed to retrieve machine")
 		return
@@ -86,7 +85,7 @@ func (h *MachineHandler) UpdateMachine(c *gin.Context) {
 		return
 	}
 
-	updatedMachine, err := h.Service.UpdateMachine(uint(id), machine.model())
+	updatedMachine, err := h.Service.UpdateMachine(c.Request.Context(), uint(id), machine.model())
 	if err != nil {
 		machineError(c, err, "Failed to update machine")
 		return
@@ -103,7 +102,7 @@ func (h *MachineHandler) DeleteMachine(c *gin.Context) {
 		return
 	}
 
-	err = h.Service.DeleteMachine(uint(id))
+	err = h.Service.DeleteMachine(c.Request.Context(), uint(id))
 	if err != nil {
 		machineError(c, err, "Failed to delete machine")
 		return
@@ -114,9 +113,9 @@ func (h *MachineHandler) DeleteMachine(c *gin.Context) {
 }
 
 type MachineRequest struct {
-	Name       string `json:"name" binding:"required"`
-	Status     string `json:"status"`
-	ConfigJSON string `json:"config_json"`
+	Name       string               `json:"name" binding:"required"`
+	Status     models.MachineStatus `json:"status"`
+	ConfigJSON string               `json:"config_json"`
 }
 
 func (r MachineRequest) model() models.Machine {
@@ -127,11 +126,11 @@ type MachineResponse struct {
 	ID            uint
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
-	Name          string    `json:"name"`
-	Status        string    `json:"status"`
-	ConfigJSON    string    `json:"config_json"`
-	LastSimulated time.Time `json:"last_simulated"`
-	SimulatedRuns int       `json:"simulated_runs"`
+	Name          string               `json:"name"`
+	Status        models.MachineStatus `json:"status"`
+	ConfigJSON    string               `json:"config_json"`
+	LastSimulated time.Time            `json:"last_simulated"`
+	SimulatedRuns int                  `json:"simulated_runs"`
 }
 
 func response(m models.Machine) MachineResponse {
