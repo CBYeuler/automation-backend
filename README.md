@@ -4,7 +4,8 @@
 
 The Go API manages machines in SQLite. A background monitor starts a worker
 for each eligible machine. The Python CLI reads statistics and resets errors
-in the same database.
+in the same database. The [machine control terminal](#machine-control-terminal)
+monitors and manages machines over the REST API.
 
 ## Installation
 
@@ -58,6 +59,95 @@ to finish before connections are forced closed. The server waits for simulator
 workers before closing SQLite. Send signals directly to the compiled executable
 when running under a process manager.
 Start the server once before using the Python CLI so the database schema exists.
+
+### Machine control terminal
+
+The standalone Go client in [tui](tui/) uses Bubble Tea, Bubbles and Lip Gloss.
+It connects over HTTP and requires no database access, C compiler or Python
+installation. Start the API first, then open a second terminal at the repository
+root. Use a UTF-8 terminal with at least 68 columns and 18 rows. For the full
+palette, enable true color or 256 colors and leave `NO_COLOR` unset.
+
+**Linux**
+
+```bash
+cd tui
+go build -o automation-tui .
+./automation-tui
+```
+
+**Windows PowerShell**
+
+```powershell
+cd tui
+go build -o automation-tui.exe .
+.\automation-tui.exe
+```
+
+The default server is `http://localhost:8080`. To run directly from `tui/`
+against another server, use `go run . -server http://127.0.0.1:8080`.
+Supply the server root without `/api/v1`.
+
+The terminal checks `/health` and refreshes the machine list every three
+seconds. The header shows the last successful list sync in local time, total
+machines, running machines and machines in the Error state. Inspection uses
+the same live snapshot. If a refresh fails, the last list stays visible with a
+stale-data warning. Requests time out after five seconds. Health reflects the
+API's health endpoint, which does not check the database.
+
+| Key | Action |
+| --- | --- |
+| ↑ / ↓, PgUp / PgDn, Home / End | Move through machines |
+| / or Ctrl+F | Filter by name, ID or status. Enter keeps the filter and Esc clears it |
+| Enter | Inspect a machine. Use ↑ / ↓ to scroll its configuration |
+| F2 | Create a machine from the list |
+| F3 / F4 | Edit or request deletion from the list or inspection screen |
+| Tab / Shift+Tab | Move between name, status and configuration |
+| ← / → or Space | Cycle the selected status |
+| Enter or F2 in a form | Save the machine |
+| Y / N | Confirm or cancel deletion |
+| F5 | Open or close the theme menu on any screen |
+| F6 | Refresh outside text search and the theme menu |
+| Esc | Close a menu, discard a form, return to the list or cancel an active request |
+| F10 or Ctrl+C | Cancel requests and exit the terminal, leaving the server running |
+
+Click a row to select it or use the mouse wheel to move. Click the search
+line or a form field to focus it. Clicking the status field cycles its value.
+Deletion requires an explicit confirmation. Cancelling an HTTP write cannot
+undo a change the server already accepted. Refresh before retrying.
+
+Enter the configuration as a single line of JSON text, for example
+`{"speed":3}`. A new machine defaults to Offline. Editing other fields leaves
+the simulator's current status alone.
+
+#### Terminal themes
+
+Press **F5** on any screen or click **F5 THEME** in the top-right corner.
+An asterisk marks the active theme. Click a theme to apply it, or use ↑ / ↓
+and **Enter**. Press **Esc** to close the menu without changing the theme.
+
+| Theme | Background | Text and highlights |
+| --- | --- | --- |
+| **IBM Green** (default) | Near-black | Green phosphor text with pale green highlights |
+| **Amber CRT** | Dark brown-black | Amber text with warm yellow highlights |
+| **DOS Blue** | Deep blue | Cyan text with white highlights |
+
+Colors change immediately. The layout, selected machine, scroll position,
+search filter and unsaved form edits stay in place.
+
+The terminal saves your choice locally and restores it at the next launch.
+
+- Linux uses `$XDG_CONFIG_HOME/automation-backend/theme`, normally
+  `~/.config/automation-backend/theme`.
+- Windows uses `%AppData%\automation-backend\theme`.
+
+If all three themes look the same, check that your terminal supports color
+and that the `NO_COLOR` environment variable is unset.
+
+#### Terminal tests
+
+From `tui/`, run `go test ./...` to test state transitions, rendering and HTTP
+behavior against temporary local servers. Linux CI also runs `go test -race ./...`.
 
 ### SQLite migrations
 
@@ -224,8 +314,8 @@ Simulator tests control cycle timing and error decisions so they run without
 random sleeps. Shutdown tests cover worker cancellation, request draining and
 forced connection closure.
 
-GitHub Actions runs both suites on pushes and pull requests. Go data races fail
-the backend job. Successful jobs publish coverage in their summaries and attach
+GitHub Actions runs the backend, terminal and CLI suites on pushes and pull requests. Go data races fail
+the backend job. The backend and Python jobs publish coverage in their summaries and attach
 the Go profile and HTML report or Python XML report as downloadable artifacts.
 
 ## Makefile commands
