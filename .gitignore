@@ -16,3 +16,14 @@ __pycache__/
 .vscode/
 .DS_Store
 *.swp
+
+# Local SQLite databases and sidecar files
+/data/*.db
+/data/*.db-*
+
+# Test reports
+/backend/coverage.out
+/backend/coverage.html
+.coverage
+coverage.xml
+.pytest_cache/

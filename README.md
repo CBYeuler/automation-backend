@@ -1,48 +1,10 @@
 # automation-backend
 
+[![CI](https://github.com/CBYeuler/automation-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/CBYeuler/automation-backend/actions/workflows/ci.yml)
 
-
-> High-performance Go backend for orchestrating and managing Python-based automation and simulation tasks.
-
-##  Status Badges
-
-
-<img width="1920" height="982" alt="Screenshot from 2025-11-21 14-38-48" src="https://github.com/user-attachments/assets/a328023a-6c2d-4dc7-b54e-58462ee90847" />
-
-| Build/Test | Coverage | Go Version |
-| :---: | :---: | :---: |
-| [![Build Status](https://img.shields.io/badge/build-passing-brightgreen)](https://github.com/CBYeuler/automation-backend/actions) | [![Coverage](https://img.shields.io/badge/coverage-85%25-yellowgreen)](YOUR_COVERAGE_REPORT_LINK) | [![Go Version](https://img.shields.io/badge/Go-1.21+-blue)](https://go.dev/) |
-
-##  GitHub Topics/Tags
-
-`Go`, `Gin`, `Gorm`, `Python`, `Simulation`, `REST-API`, `Automation`
-
-##  Project Overview
-
-### What is this project?
-
-This project, `automation-backend`, is a high-performance orchestration system designed to manage and execute complex automation and simulation workflows. It functions as a robust **REST-API** gateway, enabling external systems (like web frontends or scheduling services) to trigger, monitor, and retrieve results from computationally intensive tasks.
-
-### Where can it be used?
-
-It is ideally suited for:
-* **Continuous Integration/Deployment (CI/CD):** Running automated performance, load, or functional tests as part of a pipeline.
-* **Financial Modeling/Scientific Computing:** Managing batches of complex simulations where coordination and data logging are critical.
-* **Digital Twin Systems:** Orchestrating simulations that model real-world processes or physical infrastructure.
-
-### What problem does it solve?
-
-The primary problem it solves is the need for a reliable, scalable, and concurrent platform to run long-running, resource-heavy automation or simulation tasks. This backend provides essential services like state persistence, request queuing, concurrent task handling, and standardized result reporting, ensuring stability and continuous operation without manual oversight.
-
-## Tech & Design Decisions
-
-### Why Go for concurrency?
-
-Go was selected specifically for its superior **concurrency model** using goroutines. This is vital for a backend that must handle many simultaneous incoming requests, efficiently manage long-running background tasks, and maintain high throughput without heavy system resource consumption. Gin provides a fast API framework, and Gorm handles reliable, structured database interaction and state persistence.
-
-### Why Python for the CLI?
-
-The simulation engine runs in Go alongside the API. Python provides command-line tools for inspecting simulation statistics and resetting machine errors through the shared SQLite database.
+The Go API manages machines in SQLite. A background monitor starts a worker
+for each eligible machine. The Python CLI reads statistics and resets errors
+in the same database.
 
 ## Installation
 
@@ -52,7 +14,11 @@ The simulation engine runs in Go alongside the API. Python provides command-line
 - Python 3.10 or later for the documented test setup.
 - A C compiler (GCC or Clang) with CGO enabled for Go's SQLite driver.
 
-SQLite uses `data/automation.db`; no separate database server is required.
+SQLite stores local state in `data/automation.db`. Git ignores this file and
+its SQLite sidecars. Fresh checkouts include the empty `data/` directory.
+If you are upgrading from a branch that tracks the database, stop all writers
+and back up the file outside the repository before switching branches or
+pulling this change. Git can remove a previously tracked file during checkout.
 
 ### Set up the project
 
@@ -86,7 +52,11 @@ go run .
 
 Startup creates or migrates the machine table and starts both the API on
 `http://localhost:8080` and the simulation monitor. Keep this terminal open;
-press Ctrl+C to stop the server. Stored machines remain in SQLite between runs.
+press Ctrl+C to stop the server. SIGINT and SIGTERM stop the monitor and its
+workers and close the HTTP listener. Active HTTP requests have up to 10 seconds
+to finish before connections are forced closed. The server waits for simulator
+workers before closing SQLite. Send signals directly to the compiled executable
+when running under a process manager.
 Start the server once before using the Python CLI so the database schema exists.
 
 ### SQLite migrations
@@ -165,7 +135,8 @@ $body = @{
 Invoke-RestMethod -Method Put -Uri "$base/api/v1/machines/$id" -ContentType "application/json" -Body $body
 ```
 
-Updates preserve simulation counters and timestamps. The current simulator
+Updates preserve simulation counters and timestamps. Omitting `status` preserves
+the current status. Omitting `config_json` clears the configuration. The current simulator
 stores configuration but does not use `cycles` to limit its work.
 
 ### Inspect statistics and reset errors with Python
@@ -215,10 +186,10 @@ API queries, and its simulation exits when it next checks the deleted record.
 | PUT | `/api/v1/machines/:id` | Update name, status, and configuration | 200 |
 | DELETE | `/api/v1/machines/:id` | Delete a machine | 204 |
 
-Malformed JSON, missing required names, and invalid numeric IDs return 400.
-Reading a missing machine returns 404. The current handlers return 500 for a
-duplicate name, database failures during create/list/update/delete, or an
-update to a missing machine. Error responses contain an `error` message.
+Malformed JSON, missing names, invalid IDs and unsupported statuses return 400.
+Valid statuses are `Offline`, `Idle`, `Running` and `Error`. Reading or updating
+a missing machine returns 404. Duplicate names return 409 on create or update.
+Unexpected database failures return 500. Errors include an `error` message.
 
 ## Tests
 
@@ -226,7 +197,10 @@ Run the Go unit and integration tests from `backend`:
 
 ```bash
 cd backend
-go test ./...
+go vet ./...
+go test -race -coverpkg=./... -covermode=atomic -coverprofile=coverage.out ./...
+go tool cover -func=coverage.out
+go tool cover -html=coverage.out -o coverage.html
 ```
 
 SQLite's Go driver requires CGO and a C compiler (GCC or Clang). On Windows,
@@ -236,7 +210,7 @@ Run Python tests from the repository root:
 
 ```bash
 python -m pip install -r requirements-test.txt
-python -m pytest -q
+python -m pytest -q --cov=scripts/cli --cov-report=term-missing --cov-report=xml
 ```
 
 Pytest also runs the doctest examples documenting CLI output in
@@ -247,7 +221,12 @@ Coverage includes service-to-database CRUD and validation, HTTP handlers with
 both fake dependencies and a real service/repository/database stack, simulation
 cycles with unit fakes and SQLite, and CLI reads and persisted error resets.
 Simulator tests control cycle timing and error decisions so they run without
-random sleeps. Existing repository integration tests are retained unchanged.
+random sleeps. Shutdown tests cover worker cancellation, request draining and
+forced connection closure.
+
+GitHub Actions runs both suites on pushes and pull requests. Go data races fail
+the backend job. Successful jobs publish coverage in their summaries and attach
+the Go profile and HTML report or Python XML report as downloadable artifacts.
 
 ## Makefile commands
 
@@ -276,6 +255,3 @@ MIT License
 
 Copyright (c) 2025 CBYeuler
 ```
-
-
-
