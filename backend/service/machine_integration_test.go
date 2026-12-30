@@ -47,7 +47,7 @@ func TestMachineServiceIntegration(t *testing.T) {
 	_, err = s.GetMachineByID(created.ID)
 	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
 	_, err = s.UpdateMachine(created.ID, models.Machine{Name: "Missing"})
-	require.EqualError(t, err, "machine not found")
+	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
 	list, err = s.GetAllMachines()
 	require.NoError(t, err)
 	require.Empty(t, list)

@@ -50,8 +50,7 @@ func (s *MachineServiceImpl) UpdateMachine(id uint, updatedMachine models.Machin
 
 	existingMachine, err := s.Repo.FindByID(id)
 	if err != nil {
-		// Assume gorm.ErrRecordNotFound translates here
-		return models.Machine{}, errors.New("machine not found")
+		return models.Machine{}, err
 	}
 
 	// Enforce the ID from the path (URL parameter)

@@ -90,8 +90,7 @@ func TestMachineHTTPIntegrationErrors(t *testing.T) {
 		{"DELETE", "/api/v1/machines/-1", "", 400},
 		{"PUT", "/api/v1/machines/1", `{`, 400},
 		{"GET", "/api/v1/machines/999", "", 404},
-		// The current update contract returns 500 for a missing machine.
-		{"PUT", "/api/v1/machines/999", `{"name":"x"}`, 500},
+		{"PUT", "/api/v1/machines/999", `{"name":"x"}`, 404},
 	} {
 		t.Run(tc.method+tc.path+tc.body, func(t *testing.T) {
 			w := request(t, r, tc.method, tc.path, tc.body, tc.status)
@@ -101,7 +100,9 @@ func TestMachineHTTPIntegrationErrors(t *testing.T) {
 		})
 	}
 	request(t, r, "POST", "/api/v1/machines", `{"name":"Unique"}`, 201)
-	request(t, r, "POST", "/api/v1/machines", `{"name":"Unique"}`, 500)
+	request(t, r, "POST", "/api/v1/machines", `{"name":"Unique"}`, 409)
+	request(t, r, "POST", "/api/v1/machines", `{"name":"Second"}`, 201)
+	request(t, r, "PUT", "/api/v1/machines/2", `{"name":"Unique"}`, 409)
 	require.NoError(t, db.Migrator().DropTable(&models.Machine{}))
 	request(t, r, "GET", "/api/v1/machines", "", 500)
 	request(t, r, "DELETE", "/api/v1/machines/1", "", 500)

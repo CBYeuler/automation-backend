@@ -154,7 +154,7 @@ func TestMachineHandlerRepositoryFailures(t *testing.T) {
 	for _, tc := range []struct{ method, path, body, message string }{
 		{"POST", "/api/v1/machines", `{"name":"Press"}`, "Failed to create machine"},
 		{"GET", "/api/v1/machines", "", "Failed to retrieve machines"},
-		{"PUT", "/api/v1/machines/1", `{"name":"Press"}`, "Failed to update machine or machine not found"},
+		{"PUT", "/api/v1/machines/1", `{"name":"Press"}`, "Failed to update machine"},
 		{"DELETE", "/api/v1/machines/1", "", "Failed to delete machine"},
 	} {
 		t.Run(tc.method, func(t *testing.T) {
