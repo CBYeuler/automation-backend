@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 
 	"github.com/CBYeuler/automation-backend/backend/models"
@@ -8,11 +9,11 @@ import (
 )
 
 type MachineService interface {
-	CreateMachine(machine models.Machine) (models.Machine, error)
-	GetAllMachines() ([]models.Machine, error)
-	GetMachineByID(id uint) (models.Machine, error)
-	UpdateMachine(id uint, updatedData models.Machine) (models.Machine, error)
-	DeleteMachine(id uint) error
+	CreateMachine(ctx context.Context, machine models.Machine) (models.Machine, error)
+	GetAllMachines(ctx context.Context) ([]models.Machine, error)
+	GetMachineByID(ctx context.Context, id uint) (models.Machine, error)
+	UpdateMachine(ctx context.Context, id uint, updatedData models.Machine) (models.Machine, error)
+	DeleteMachine(ctx context.Context, id uint) error
 }
 
 type MachineServiceImpl struct {
@@ -24,20 +25,23 @@ func NewMachineService(repo repository.MachineRepository) MachineService {
 }
 
 // --- Implementation of the Interface Methods ---
-func (s *MachineServiceImpl) CreateMachine(machine models.Machine) (models.Machine, error) {
-	if machine.Name == "" {
-		return models.Machine{}, errors.New("machine name cannot be empty")
+func (s *MachineServiceImpl) CreateMachine(ctx context.Context, machine models.Machine) (models.Machine, error) {
+	if err := validateMachine(machine); err != nil {
+		return models.Machine{}, err
 	}
-	err := s.Repo.Create(&machine)
+	if machine.Status == "" {
+		machine.Status = models.StatusOffline
+	}
+	err := s.Repo.Create(ctx, &machine)
 	return machine, err
 }
 
-func (s *MachineServiceImpl) GetAllMachines() ([]models.Machine, error) {
-	return s.Repo.FindAll()
+func (s *MachineServiceImpl) GetAllMachines(ctx context.Context) ([]models.Machine, error) {
+	return s.Repo.FindAll(ctx)
 }
 
-func (s *MachineServiceImpl) GetMachineByID(id uint) (models.Machine, error) {
-	machine, err := s.Repo.FindByID(id)
+func (s *MachineServiceImpl) GetMachineByID(ctx context.Context, id uint) (models.Machine, error) {
+	machine, err := s.Repo.FindByID(ctx, id)
 	if err != nil {
 		return models.Machine{}, err
 	}
@@ -45,28 +49,25 @@ func (s *MachineServiceImpl) GetMachineByID(id uint) (models.Machine, error) {
 }
 
 // UpdateMachine handles updates, ensuring the ID is correct and exists.
-func (s *MachineServiceImpl) UpdateMachine(id uint, updatedMachine models.Machine) (models.Machine, error) {
-	//  Check if the machine exists (important for returning 404, not 500)
-
-	existingMachine, err := s.Repo.FindByID(id)
-	if err != nil {
-		// Assume gorm.ErrRecordNotFound translates here
-		return models.Machine{}, errors.New("machine not found")
+func (s *MachineServiceImpl) UpdateMachine(ctx context.Context, id uint, updatedMachine models.Machine) (models.Machine, error) {
+	if err := validateMachine(updatedMachine); err != nil {
+		return models.Machine{}, err
 	}
-
-	// Enforce the ID from the path (URL parameter)
-
 	updatedMachine.ID = id
-
-	//  Simple copy of fields for demonstration (for full safety, fetch and update field by field)
-	existingMachine.Name = updatedMachine.Name
-	existingMachine.Status = updatedMachine.Status
-	existingMachine.ConfigJSON = updatedMachine.ConfigJSON
-	// Note: LastSimulated and SimulatedRuns should be updated by the Simulator, not the API here
-
-	err = s.Repo.Update(existingMachine) // Use the existingMachine pointer after updating its fields
-	return *existingMachine, err
+	err := s.Repo.Update(ctx, &updatedMachine)
+	return updatedMachine, err
 }
-func (s *MachineServiceImpl) DeleteMachine(id uint) error {
-	return s.Repo.Delete(id)
+
+func (s *MachineServiceImpl) DeleteMachine(ctx context.Context, id uint) error {
+	return s.Repo.Delete(ctx, id)
+}
+
+func validateMachine(m models.Machine) error {
+	if m.Name == "" {
+		return errors.New("machine name cannot be empty")
+	}
+	if m.Status != "" && !m.Status.Valid() {
+		return errors.New("invalid machine status")
+	}
+	return nil
 }

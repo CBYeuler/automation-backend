@@ -67,7 +67,7 @@ func TestMachineHTTPIntegrationCRUD(t *testing.T) {
 	require.Equal(t, created.ID, fetched.ID)
 	require.NoError(t, db.First(&persisted, created.ID).Error)
 	require.Equal(t, "Updated", persisted.Name)
-	require.Equal(t, "Running", persisted.Status)
+	require.Equal(t, models.StatusRunning, persisted.Status)
 	require.JSONEq(t, `{"speed":3}`, persisted.ConfigJSON)
 	w = request(t, r, "DELETE", path, "", 204)
 	require.Empty(t, w.Body.String())
@@ -90,8 +90,7 @@ func TestMachineHTTPIntegrationErrors(t *testing.T) {
 		{"DELETE", "/api/v1/machines/-1", "", 400},
 		{"PUT", "/api/v1/machines/1", `{`, 400},
 		{"GET", "/api/v1/machines/999", "", 404},
-		// The current update contract returns 500 for a missing machine.
-		{"PUT", "/api/v1/machines/999", `{"name":"x"}`, 500},
+		{"PUT", "/api/v1/machines/999", `{"name":"x"}`, 404},
 	} {
 		t.Run(tc.method+tc.path+tc.body, func(t *testing.T) {
 			w := request(t, r, tc.method, tc.path, tc.body, tc.status)
@@ -101,8 +100,25 @@ func TestMachineHTTPIntegrationErrors(t *testing.T) {
 		})
 	}
 	request(t, r, "POST", "/api/v1/machines", `{"name":"Unique"}`, 201)
-	request(t, r, "POST", "/api/v1/machines", `{"name":"Unique"}`, 500)
+	request(t, r, "POST", "/api/v1/machines", `{"name":"Unique"}`, 409)
+	request(t, r, "POST", "/api/v1/machines", `{"name":"Second"}`, 201)
+	request(t, r, "PUT", "/api/v1/machines/2", `{"name":"Unique"}`, 409)
 	require.NoError(t, db.Migrator().DropTable(&models.Machine{}))
 	request(t, r, "GET", "/api/v1/machines", "", 500)
 	request(t, r, "DELETE", "/api/v1/machines/1", "", 500)
+}
+
+func TestMachineHTTPWritableFields(t *testing.T) {
+	r, _ := integrationRouter(t)
+	const path = "/api/v1/machines"
+	request(t, r, "POST", path, `{"name":"Press","status":"broken"}`, 400)
+	w := request(t, r, "POST", path, `{"ID":88,"name":"Press","simulated_runs":42}`, 201)
+	require.NotContains(t, w.Body.String(), "DeletedAt")
+	require.Contains(t, w.Body.String(), `"status":"Offline"`)
+	request(t, r, "PUT", path+"/1", `{"name":"Press","status":""}`, 400)
+	request(t, r, "PUT", path+"/1", `{"name":"Press","status":null}`, 400)
+	request(t, r, "PUT", path+"/1", `{"name":"Press","status":"Idle"}`, 200)
+	w = request(t, r, "PUT", path+"/1", `{"name":"New","simulated_runs":99}`, 200)
+	require.Contains(t, w.Body.String(), `"status":"Idle"`)
+	require.Contains(t, w.Body.String(), `"simulated_runs":0`)
 }
