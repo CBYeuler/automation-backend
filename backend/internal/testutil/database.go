@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/CBYeuler/automation-backend/backend/models"
+	"github.com/CBYeuler/automation-backend/backend/database"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -26,7 +26,7 @@ func Database(t *testing.T) *gorm.DB {
 			t.Error(err)
 		}
 	})
-	if err := db.AutoMigrate(&models.Machine{}); err != nil {
+	if _, _, err := database.Migrate(db, "up"); err != nil {
 		t.Fatal(err)
 	}
 	return db

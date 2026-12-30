@@ -89,6 +89,33 @@ Startup creates or migrates the machine table and starts both the API on
 press Ctrl+C to stop the server. Stored machines remain in SQLite between runs.
 Start the server once before using the Python CLI so the database schema exists.
 
+### SQLite migrations
+
+The server applies pending SQL migrations before starting the API and simulator.
+Run these commands from `backend` to manage the database without starting either
+process. Stop other writers first and back up the database before upgrading.
+
+```bash
+go run . -migrate version
+go run . -migrate up
+go run . -migrate down
+```
+
+Use `-db /path/to/file.db` to override `../data/automation.db`. Version 0 means
+no migration has run. Version 1 creates or adopts the existing GORM machines
+table and cannot be rolled back. Each `down` removes one later migration.
+Normal startup reapplies pending migrations.
+
+The `schema_migrations` table records the version and dirty flag. Failed SQL
+stops startup with a nonzero exit code. If `dirty=true`, inspect the reported
+migration and the database before retrying. Restore a known-good backup and
+correct the failure before running `up` again. The server never clears a dirty
+flag automatically.
+
+Add numbered SQL files under `backend/database/migrations` and include a
+matching `.down.sql` for reversible changes. Keep released migrations unchanged.
+Rebuild the binary to embed new SQL files. See the [changelog](CHANGELOG.md).
+
 ### Create and manage machines
 
 The following examples use PowerShell in a second terminal. Set the API address
@@ -236,8 +263,6 @@ To run the application:
 make run
 ```
 ### TODO List
-
-- Implement database migration system (e.g., using golang-migrate).
 
 - Implement a proper job queuing mechanism (e.g., integrating with Redis or Kafka).
 

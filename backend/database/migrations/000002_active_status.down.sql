@@ -1,0 +1,1 @@
+DROP INDEX idx_machines_active_status;
